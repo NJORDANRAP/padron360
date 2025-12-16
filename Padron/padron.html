@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PADRON 360 | Sistema de Custódia</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: { prf: { blue: '#003366', yellow: '#FFCC00', dark: '#0a1e36' } },
+                    fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['Roboto Mono', 'monospace'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Roboto+Mono:wght@500&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; -webkit-font-smoothing: antialiased; }
+
+        /* Animações */
+        .fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Mapa de Avarias Interativo */
+        .car-part { fill: #e5e7eb; stroke: #4b5563; stroke-width: 1.5; transition: all 0.2s; cursor: pointer; }
+        .car-part:hover { fill: #cbd5e1; }
+        .car-part.damaged { fill: #ef4444 !important; stroke: #7f1d1d !important; filter: drop-shadow(0 0 2px rgba(239, 68, 68, 0.5)); }
+        .headlight { fill: #facc15; stroke: #ca8a04; }
+
+        /* Estilos de Impressão (Etiqueta Térmica) */
+        @media print {
+            body * { visibility: hidden; }
+            #ticket-section, #ticket-section * { visibility: visible; }
+            #ticket-section { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; }
+            .no-print { display: none !important; }
+            .ticket-watermark { opacity: 0.1 !important; }
+        }
+
+        /* Toast Notification */
+        #toast { visibility: hidden; min-width: 250px; background-color: #1f2937; color: #fff; text-align: center; border-radius: 8px; padding: 12px; position: fixed; z-index: 100; left: 50%; bottom: 30px; transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; font-size: 14px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        #toast.show { visibility: visible; opacity: 1; }
+        #toast.error { background-color: #ef4444; }
+        #toast.success { background-color: #10b981; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800">
+
+    <nav class="bg-prf-blue text-white p-4 shadow-md sticky top-0 z-50">
+        <div class="max-w-md mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/10 p-2 rounded-lg border border-white/20 backdrop-blur-sm">
+                    <i class="fas fa-shield-alt text-prf-yellow text-xl"></i>
+                </div>
+                <div class="leading-none">
+                    <h1 class="font-bold text-lg tracking-tight">PADRON 360</h1>
+                    <span class="text-[10px] text-prf-yellow font-bold uppercase tracking-wider">Logística Integrada</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-[10px] bg-blue-900 border border-blue-700 text-green-400 px-2 py-1 rounded flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span> Online
+                </span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-grow p-4 max-w-md mx-auto w-full pb-20">
+
+        <section id="form-section" class="bg-white rounded-2xl shadow-lg p-6 fade-in border-t-4 border-prf-yellow">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-lg font-bold text-prf-blue flex items-center gap-2">
+                    <i class="fas fa-file-contract"></i> Novo Registro
+                </h2>
+                <button onclick="toggleHistory()" class="text-xs font-bold text-slate-500 hover:text-prf-blue transition">
+                    <i class="fas fa-clock-rotate-left"></i> Histórico
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div class="relative">
+                    <div class="absolute top-0 left-0 w-full h-5 bg-blue-700 rounded-t-lg z-10 flex items-center px-2 justify-between">
+                        <img src="https://upload.wikimedia.org/wikipedia/commons/2/20/Flag_of_Brazil.svg" class="h-3 w-auto rounded-sm">
+                        <span class="text-[9px] text-white font-bold tracking-widest">BRASIL</span>
+                        <img src="https://upload.wikimedia.org/wikipedia/commons/2/20/Flag_of_Brazil.svg" class="h-3 w-auto opacity-0"> </div>
+                    <input id="placa" type="text" class="w-full pt-7 pb-2 border-2 border-slate-300 rounded-lg text-3xl font-black text-center uppercase tracking-[0.2em] focus:border-prf-blue outline-none bg-slate-50 transition" placeholder="ABC1234" maxlength="7">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs font-bold text-slate-500 uppercase">Modelo</label>
+                        <input id="modelo" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-prf-blue" placeholder="Ex: Fiat Toro">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-500 uppercase">Cor</label>
+                        <select id="cor" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white outline-none focus:border-prf-blue">
+                            <option value="">Selecione...</option><option>Branco</option><option>Prata</option><option>Preto</option><option>Vermelho</option><option>Cinza</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs font-bold text-slate-500 uppercase">Agente</label>
+                        <input id="agente" type="number" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-prf-blue" placeholder="Matrícula">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-500 uppercase">Unidade</label>
+                        <input id="posto" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-prf-blue" placeholder="UOP Teresina">
+                    </div>
+                </div>
+
+                <div class="bg-yellow-50 p-4 rounded-xl border border-yellow-200 shadow-sm relative overflow-hidden">
+                    <i class="fas fa-fingerprint absolute right-[-10px] top-[-10px] text-6xl text-yellow-100 rotate-12"></i>
+                    <label class="text-xs font-bold text-yellow-800 uppercase relative z-10">Validação de Segurança</label>
+                    <input id="validaLast4" type="tel" class="w-full bg-white border border-yellow-300 rounded-lg p-2.5 mt-2 text-center font-mono font-bold tracking-[0.5em] text-lg outline-none focus:ring-2 focus:ring-yellow-400 relative z-10" placeholder="••••" maxlength="4">
+                    <p class="text-[9px] text-yellow-700 mt-1 relative z-10 font-medium">Últimos 4 dígitos do Chassi ou CPF</p>
+                </div>
+
+                <div class="mt-6 border-t pt-4">
+                    <label class="text-xs font-bold text-slate-700 uppercase block mb-2">Vistoria Visual (Toque nas áreas)</label>
+                    <div class="bg-slate-100 rounded-xl p-4 border border-slate-200 flex justify-center relative">
+                        <svg id="carMap" viewBox="0 0 200 340" class="h-64 drop-shadow-sm select-none">
+                            <path id="parachoque_frente" class="car-part" d="M 40,40 Q 100,20 160,40 L 160,60 Q 100,50 40,60 Z" />
+                            <path id="capo" class="car-part" d="M 40,60 Q 100,50 160,60 L 155,110 Q 100,105 45,110 Z" />
+                            <path id="vidro_frente" class="car-part" style="fill:#bfdbfe; stroke:#60a5fa" d="M 45,110 Q 100,105 155,110 L 150,130 Q 100,125 50,130 Z" />
+                            <path id="teto" class="car-part" d="M 50,130 Q 100,125 150,130 L 150,220 Q 100,225 50,220 Z" />
+                            <path id="lat_esq" class="car-part" d="M 35,65 L 35,285 L 45,280 L 50,130 L 45,110 Z" />
+                            <path id="lat_dir" class="car-part" d="M 165,65 L 165,285 L 155,280 L 150,130 L 155,110 Z" />
+                            <path id="vidro_tras" class="car-part" style="fill:#bfdbfe; stroke:#60a5fa" d="M 50,220 Q 100,225 150,220 L 155,240 Q 100,245 45,240 Z" />
+                            <path id="porta_malas" class="car-part" d="M 45,240 Q 100,245 155,240 L 160,290 Q 100,300 40,290 Z" />
+                            <path id="parachoque_tras" class="car-part" d="M 40,290 Q 100,300 160,290 L 160,310 Q 100,330 40,310 Z" />
+                            <circle id="farol_esq" class="car-part headlight" cx="50" cy="50" r="7" />
+                            <circle id="farol_dir" class="car-part headlight" cx="150" cy="50" r="7" />
+                        </svg>
+                    </div>
+                    <div id="avariasTag" class="mt-2 min-h-[20px] text-center">
+                        <span class="text-[10px] text-slate-400 italic">Nenhuma avaria marcada</span>
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <label class="text-xs font-bold text-slate-700 uppercase block mb-2">Evidências (Min. 1)</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="cursor-pointer border-2 border-dashed border-prf-blue/30 bg-blue-50 rounded-xl h-24 flex flex-col items-center justify-center gap-1 hover:bg-blue-100 transition group">
+                            <i class="fas fa-camera text-xl text-prf-blue group-hover:scale-110 transition"></i>
+                            <span class="text-[10px] font-bold text-prf-blue">Adicionar Foto</span>
+                            <input id="fotoInput" type="file" accept="image/*" capture="environment" multiple class="hidden">
+                        </label>
+                        <div id="preview" class="contents"></div>
+                    </div>
+                </div>
+            </div>
+
+            <button id="btnCreate" class="w-full mt-8 bg-prf-blue text-white py-4 rounded-xl font-bold text-lg shadow-lg hover:bg-blue-900 active:scale-[0.98] transition flex items-center justify-center gap-2">
+                <i class="fas fa-qrcode"></i> GERAR PROTOCOLO SEGURO
+            </button>
+        </section>
+
+        <section id="ticket-section" class="hidden fade-in">
+            <div class="bg-white rounded-lg shadow-2xl overflow-hidden mb-6 ticket-container">
+                <div class="bg-green-100 text-green-800 text-xs font-bold text-center py-2 no-print"><i class="fas fa-check"></i> Registro Criado com Sucesso!</div>
+                
+                <div class="p-6 relative bg-white">
+                    <div class="ticket-watermark absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-8xl font-black text-slate-100 -rotate-45 pointer-events-none">PRF</div>
+                    <div class="flex justify-between items-start border-b-2 border-slate-800 pb-3 mb-4">
+                        <div class="flex items-center gap-3">
+                            <i class="fas fa-shield-alt text-3xl text-slate-800"></i>
+                            <div class="leading-none">
+                                <h2 class="text-2xl font-black text-slate-800">PRF</h2>
+                                <p class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Custódia Segura</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-[9px] font-bold uppercase text-slate-400">Data de Entrada</p>
+                            <p id="ticketDate" class="font-mono font-bold text-sm">--/--/--</p>
+                        </div>
+                    </div>
+
+                    <div class="text-center my-6">
+                        <div class="border-2 border-slate-800 rounded px-2 py-1 inline-block w-full mb-2">
+                            <p class="text-[8px] font-bold uppercase text-slate-400 mb-1">Veículo Retido</p>
+                            <h1 id="ticketPlaca" class="text-4xl font-black text-slate-900 tracking-tighter">---</h1>
+                        </div>
+                        <p id="ticketDesc" class="text-sm font-bold uppercase text-slate-600">---</p>
+                        <p id="ticketPosto" class="text-[10px] text-slate-400 mt-1">---</p>
+                    </div>
+
+                    <div class="flex flex-col items-center justify-center my-6 gap-2">
+                        <div id="qrcodeTarget" class="p-1 border border-slate-200 rounded"></div>
+                        <p class="text-[8px] font-bold uppercase max-w-[150px] text-center text-slate-500">Escaneie para acessar o Laudo, Fotos e Taxas do Pátio</p>
+                    </div>
+
+                    <div class="border-t border-slate-200 pt-2 text-center">
+                        <div class="inline-block bg-yellow-100 text-yellow-900 px-2 py-1 rounded text-[9px] font-mono font-bold">ID: <span id="ticketHashShort">...</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-3 no-print">
+                <button onclick="window.print()" class="w-full bg-slate-800 text-white py-3 rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-black transition">
+                    <i class="fas fa-print"></i> IMPRIMIR ETIQUETA
+                </button>
+                <button onclick="resetApp()" class="w-full bg-white text-prf-blue border border-blue-200 py-3 rounded-xl font-bold hover:bg-blue-50 transition">
+                    Novo Registro
+                </button>
+            </div>
+        </section>
+
+        <section id="view-section" class="hidden fade-in bg-white rounded-2xl shadow-card overflow-hidden">
+            <div class="bg-prf-yellow p-4 text-center">
+                <h2 class="font-bold text-prf-blue text-lg"><i class="fas fa-search"></i> Portal do Cidadão</h2>
+                <p class="text-xs text-prf-blue/80 font-medium">Transparência e Rastreabilidade</p>
+            </div>
+
+            <div class="p-6">
+                <div id="viewPublic" class="text-center py-4">
+                    <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <i class="fas fa-lock text-slate-400 text-2xl"></i>
+                    </div>
+                    <h3 class="font-bold text-slate-700 text-lg mb-2">Acesso Seguro</h3>
+                    <p class="text-sm text-slate-500 mb-6 px-4">Para visualizar o laudo, fotos e taxas, confirme os dados.</p>
+                    
+                    <input id="viewLast4" type="tel" class="w-full border-2 border-slate-200 rounded-lg p-4 text-center text-xl font-bold tracking-[0.5em] mb-4 focus:border-prf-blue outline-none transition" placeholder="••••" maxlength="4">
+                    <button id="btnUnlock" class="w-full bg-prf-blue text-white py-3 rounded-lg font-bold shadow hover:bg-blue-900 transition">LIBERAR DADOS</button>
+                </div>
+
+                <div id="viewResult" class="hidden">
+                    <div id="statusIndicator" class="flex items-center gap-3 mb-6 bg-blue-50 p-4 rounded-xl border border-blue-100 text-prf-blue">
+                        <i class="fas fa-truck-pickup text-2xl"></i>
+                        <div>
+                            <p class="text-[10px] font-bold uppercase opacity-70">Status Atual</p>
+                            <p class="font-bold text-lg leading-tight">EM TRÂNSITO</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 mb-6">
+                        <div class="bg-slate-50 p-3 rounded-lg border">
+                            <p class="text-[10px] text-slate-400 font-bold uppercase">Veículo</p>
+                            <p id="viewPlaca" class="font-black text-slate-800 text-lg">---</p>
+                            <p id="viewModelo" class="text-xs text-slate-600">---</p>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-lg border">
+                            <p class="text-[10px] text-slate-400 font-bold uppercase">Protocolo</p>
+                            <p id="viewHash" class="font-mono text-[10px] break-all leading-tight text-slate-600 mt-1">---</p>
+                        </div>
+                    </div>
+
+                    <div id="injectArea" class="space-y-6"></div>
+
+                    <h4 class="font-bold text-sm text-slate-700 mt-6 mb-3 flex items-center gap-2 border-t pt-4">
+                        <i class="fas fa-camera text-slate-400"></i> Evidências Fotográficas
+                    </h4>
+                    <div id="viewPhotos" class="grid grid-cols-2 gap-2 mb-8"></div>
+
+                    <button onclick="togglePatioPanel()" class="w-full text-center text-xs text-slate-400 font-bold uppercase py-4 border-t hover:text-prf-blue transition">
+                        <i class="fas fa-user-shield"></i> Acesso Operador (Pátio)
+                    </button>
+
+                    <div id="patioPanel" class="hidden bg-orange-50 border border-orange-200 rounded-xl p-4 mt-2 mb-6 animate-fade-in">
+                        <h4 class="text-xs font-bold text-orange-800 uppercase mb-3 flex items-center gap-2">
+                            <i class="fas fa-warehouse"></i> Gestão de Pátio
+                        </h4>
+                        <div id="patioActions" class="space-y-3">
+                            <div>
+                                <p class="text-[10px] text-orange-700 mb-1">Veículo chegou no pátio?</p>
+                                <button onclick="updateStatus('PATIO')" class="w-full bg-orange-500 hover:bg-orange-600 text-white p-2 rounded text-xs font-bold transition shadow-sm">CONFIRMAR RECEBIMENTO (CHECK-IN)</button>
+                            </div>
+                            <div class="border-t border-orange-200 pt-2">
+                                <p class="text-[10px] text-orange-700 mb-1">Cidadão pagou e vai retirar?</p>
+                                <button onclick="updateStatus('LIBERADO')" class="w-full bg-green-600 hover:bg-green-700 text-white p-2 rounded text-xs font-bold transition shadow-sm">LIBERAR SAÍDA (CHECK-OUT)</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="resetApp()" class="w-full bg-slate-200 text-slate-600 py-3 rounded-lg font-bold hover:bg-slate-300 transition">Nova Consulta</button>
+                </div>
+            </div>
+        </section>
+
+        <div id="historyModal" class="hidden fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm transition-opacity">
+            <div class="bg-white rounded-xl w-full max-w-sm shadow-2xl p-4 fade-in">
+                <div class="flex justify-between items-center mb-4 border-b pb-2">
+                    <h3 class="font-bold text-slate-700">Registros Locais</h3>
+                    <button onclick="toggleHistory()" class="text-slate-400 hover:text-red-500"><i class="fas fa-times"></i></button>
+                </div>
+                <div id="historyList" class="max-h-60 overflow-y-auto space-y-2 mb-4"></div>
+                <button onclick="clearHistory()" class="w-full text-xs text-red-500 font-bold border border-red-100 rounded p-3 hover:bg-red-50 transition">Limpar Banco de Dados</button>
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="fixed bottom-0 w-full bg-white border-t p-2 text-center text-[10px] text-slate-400 z-40">
+        <p>&copy; 2025 PADRON 360 • <b>
+    </footer>
+
+    <div id="toast">Notificação</div>
+
+    <script>
+        // --- ESTADO GLOBAL ---
+        let currentRecord = null;
+        let selectedDamages = [];
+        let photoEvidence = [];
+        let tempMemory = []; // Backup para erros de localStorage
+
+        // --- INICIALIZAÇÃO ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            initCamera();
+            checkUrlParams();
+        });
+
+        // --- 1. LÓGICA DO MAPA (SVG) ---
+        function initMap() {
+            document.querySelectorAll('.car-part').forEach(part => {
+                part.addEventListener('click', function() {
+                    // Prevenir clique se estivermos no modo "Visualização" (apenas leitura)
+                    if(document.getElementById('form-section').classList.contains('hidden')) return;
+
+                    const id = this.id;
+                    if (selectedDamages.includes(id)) {
+                        selectedDamages = selectedDamages.filter(i => i !== id);
+                        this.classList.remove('damaged');
+                    } else {
+                        selectedDamages.push(id);
+                        this.classList.add('damaged');
+                    }
+                    updateDamageTag();
+                });
+            });
+        }
+
+        function updateDamageTag() {
+            const container = document.getElementById('avariasTag');
+            if (selectedDamages.length === 0) {
+                container.innerHTML = '<span class="text-[10px] text-slate-400 italic">Nenhuma avaria marcada</span>';
+                return;
+            }
+            // Formatar nomes bonitinhos
+            const names = selectedDamages.map(d => {
+                return d.replace('farol_', 'Farol ').replace('lat_', 'Lat. ').replace('parachoque_', 'Parachoque ').replace('_', ' ').toUpperCase();
+            });
+            container.innerHTML = names.map(n => `<span class="inline-block bg-red-100 text-red-800 text-[9px] font-bold px-1.5 py-0.5 rounded m-0.5 border border-red-200">${n}</span>`).join('');
+        }
+
+        // --- 2. LÓGICA DA CÂMERA ---
+        function initCamera() {
+            document.getElementById('fotoInput').addEventListener('change', async (e) => {
+                const files = Array.from(e.target.files).slice(0, 4);
+                if(files.length === 0) return;
+
+                const container = document.getElementById('preview');
+                container.innerHTML = ''; // Limpar anteriores para simplificar demo
+                photoEvidence = [];
+
+                for (const file of files) {
+                    try {
+                        const base64 = await fileToBase64(file);
+                        photoEvidence.push(base64);
+                        
+                        const div = document.createElement('div');
+                        div.className = 'relative aspect-square bg-slate-100 rounded-lg overflow-hidden border border-slate-200 shadow-sm';
+                        div.innerHTML = `<img src="${base64}" class="w-full h-full object-cover">`;
+                        container.appendChild(div);
+                    } catch (err) { console.error(err); }
+                }
+                showToast(`${files.length} foto(s) capturada(s)`, 'success');
+            });
+        }
+
+        // --- 3. GERAR PROTOCOLO ---
+        document.getElementById('btnCreate').addEventListener('click', async () => {
+            const placa = document.getElementById('placa').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const modelo = document.getElementById('modelo').value.trim();
+            const cor = document.getElementById('cor').value;
+            const agente = document.getElementById('agente').value.trim();
+            const posto = document.getElementById('posto').value.trim();
+            const last4 = document.getElementById('validaLast4').value.trim();
+
+            // Validações
+            if (!placa || placa.length < 5) return showToast("Placa inválida", 'error');
+            if (!modelo || !cor || !agente || !posto) return showToast("Preencha todos os campos", 'error');
+            if (last4.length !== 4) return showToast("Código de segurança (4 dígitos) obrigatório", 'error');
+            if (photoEvidence.length < 1) return showToast("Pelo menos 1 foto é obrigatória", 'error');
+
+            const timestamp = new Date().toISOString();
+            const raw = `${placa}${last4}${timestamp}`;
+            const hash = await sha256Hex(raw);
+
+            const record = {
+                placa, modelo, cor, agente, posto, last4, timestamp, hash,
+                avarias: selectedDamages,
+                photos: photoEvidence
+            };
+
+            saveRecord(record);
+            renderTicket(record);
+        });
+
+        function renderTicket(record) {
+            document.getElementById('form-section').classList.add('hidden');
+            document.getElementById('ticket-section').classList.remove('hidden');
+
+            const date = new Date(record.timestamp);
+            document.getElementById('ticketDate').innerText = date.toLocaleDateString('pt-BR');
+            document.getElementById('ticketPlaca').innerText = record.placa.length === 7 ? 
+                `${record.placa.slice(0,3)}-${record.placa.slice(3)}` : record.placa;
+            document.getElementById('ticketDesc').innerText = `${record.modelo} • ${record.cor}`;
+            document.getElementById('ticketPosto').innerText = `Pátio: ${record.posto} | Ag: ${record.agente}`;
+            document.getElementById('ticketHashShort').innerText = record.hash.substring(0, 8).toUpperCase();
+
+            // Payload Ofuscado para URL
+            // Mapeamento curto para economizar caracteres no QR Code
+            const payload = {
+                p: record.placa, m: record.modelo, c: record.cor, 
+                t: record.timestamp, h: record.hash, l: record.last4,
+                v: record.avarias // 'v' de visual damages
+            };
+            
+            // Encode
+            const jsonStr = JSON.stringify(payload);
+            const encoded = btoa(jsonStr);
+            const url = `${window.location.href.split('#')[0]}#d=${encoded}`;
+
+            const qrContainer = document.getElementById('qrcodeTarget');
+            qrContainer.innerHTML = '';
+            new QRCode(qrContainer, {
+                text: url, width: 120, height: 120,
+                colorDark: "#000000", colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.L
+            });
+
+            window.scrollTo(0,0);
+            showToast("Protocolo Gerado!");
+        }
+
+        // --- 4. FLUXO DE CONSULTA ---
+        function checkUrlParams() {
+            // Monitorar mudanças na URL (hash)
+            window.addEventListener('hashchange', () => {
+                window.location.reload();
+            });
+
+            const hash = window.location.hash;
+            
+            // Modo QR Code (#d=...)
+            if (hash.includes('d=')) {
+                try {
+                    const encoded = hash.split('d=')[1];
+                    const data = JSON.parse(atob(encoded));
+                    // Recuperar estrutura
+                    const formatted = {
+                        placa: data.p, modelo: data.m, cor: data.c,
+                        timestamp: data.t, hash: data.h, last4: data.l,
+                        avarias: data.v || [],
+                        photos: [] // Fotos não viajam no QR code (muito grandes)
+                    };
+                    initConsult(formatted, true); // true = isDemo (sem fotos reais)
+                } catch(e) { console.error(e); }
+            } 
+            // Modo Histórico Local (#view=...)
+            else if (hash.includes('view=')) {
+                const targetHash = hash.split('view=')[1];
+                const db = getDB();
+                const record = db.find(r => r.hash === targetHash);
+                if(record) initConsult(record, false);
+            }
+        }
+
+        function initConsult(data, isDemo) {
+            currentRecord = data;
+            // Esconder outras sections
+            document.getElementById('form-section').classList.add('hidden');
+            document.getElementById('ticket-section').classList.add('hidden');
+            // Mostrar Section View
+            document.getElementById('view-section').classList.remove('hidden');
+            document.getElementById('viewPublic').classList.remove('hidden');
+            document.getElementById('viewResult').classList.add('hidden');
+            document.getElementById('viewLast4').value = '';
+        }
+
+        document.getElementById('btnUnlock').addEventListener('click', () => {
+            const input = document.getElementById('viewLast4').value;
+            const valid = currentRecord.last4;
+
+            if (input === valid) {
+                showData(currentRecord);
+            } else {
+                showToast("Código de segurança incorreto", 'error');
+            }
+        });
+
+        function showData(r) {
+            document.getElementById('viewPublic').classList.add('hidden');
+            document.getElementById('viewResult').classList.remove('hidden');
+
+            // Header
+            document.getElementById('viewPlaca').innerText = r.placa;
+            document.getElementById('viewModelo').innerText = `${r.modelo} - ${r.cor}`;
+            document.getElementById('viewHash').innerText = r.hash;
+
+            // Injetar Elementos Complexos
+            const inject = document.getElementById('injectArea');
+            inject.innerHTML = '';
+
+            // 1. Financeiro
+            const dtEntrada = new Date(r.timestamp);
+            const dias = Math.max(1, Math.floor((new Date() - dtEntrada) / (1000 * 60 * 60 * 24)));
+            const vlrGuincho = 280.00;
+            const vlrDiaria = 47.50;
+            const total = vlrGuincho + (dias * vlrDiaria);
+
+            inject.innerHTML += `
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-4">
+                    <h4 class="text-xs font-bold text-slate-500 uppercase mb-3 border-b pb-1">Simulador de Custos</h4>
+                    <div class="flex justify-between text-xs mb-1"><span>Remoção (Guincho)</span><span class="font-mono">R$ ${vlrGuincho.toFixed(2)}</span></div>
+                    <div class="flex justify-between text-xs mb-2"><span>Estadia (${dias} dias)</span><span class="font-mono">R$ ${(dias * vlrDiaria).toFixed(2)}</span></div>
+                    <div class="flex justify-between text-sm font-bold text-prf-blue border-t pt-2 mt-1"><span>TOTAL A PAGAR</span><span>R$ ${total.toFixed(2)}</span></div>
+                </div>
+            `;
+
+            // 2. Guia Informativa
+            inject.innerHTML += `
+                <div class="bg-blue-50 border border-blue-100 rounded-lg p-3 text-xs text-blue-900">
+                    <p class="font-bold mb-1"><i class="fas fa-info-circle"></i> Como liberar o veículo?</p>
+                    <ol class="list-decimal list-inside space-y-1 opacity-80">
+                        <li>Quite débitos de IPVA/Licenciamento no app do Detran.</li>
+                        <li>Apresente CNH e CRLV digital no pátio.</li>
+                        <li>Pague as taxas de pátio (simuladas acima) na retirada.</li>
+                    </ol>
+                </div>
+            `;
+
+            // 3. Mapa de Avarias (Visualização Apenas)
+            // Clonamos o SVG original para exibir aqui
+            const mapClone = document.getElementById('carMap').cloneNode(true);
+            mapClone.style.height = "150px";
+            mapClone.id = "readOnlyMap";
+            // Limpar classes de interação e resetar cores
+            mapClone.querySelectorAll('.car-part').forEach(p => {
+                p.classList.remove('damaged');
+                p.style.cursor = 'default';
+                // Re-pintar se estiver danificado
+                if(r.avarias && r.avarias.includes(p.id)) {
+                    p.style.fill = "#ef4444";
+                    p.style.stroke = "#991b1b";
+                }
+            });
+            
+            const mapContainer = document.createElement('div');
+            mapContainer.className = "bg-white p-4 rounded-lg border border-slate-200 flex justify-center";
+            mapContainer.innerHTML = '<p class="text-[10px] font-bold text-slate-400 absolute ml-2 mt-1">LAUDO VISUAL</p>';
+            mapContainer.appendChild(mapClone);
+            inject.appendChild(mapContainer);
+
+            // 4. Fotos
+            const galeria = document.getElementById('viewPhotos');
+            galeria.innerHTML = '';
+            if(r.photos && r.photos.length > 0) {
+                r.photos.forEach(src => {
+                    galeria.innerHTML += `<img src="${src}" class="w-full h-28 object-cover rounded-lg border border-slate-200 shadow-sm">`;
+                });
+            } else {
+                galeria.innerHTML = '<div class="col-span-2 text-center text-xs text-slate-400 py-6 border-2 border-dashed border-slate-200 rounded-lg">As imagens estão armazenadas em servidor seguro e não são carregadas no modo QR Code rápido.</div>';
+            }
+        }
+
+        // --- 5. FUNÇÕES GLOBAIS (HTML onclick) ---
+        
+        window.toggleHistory = function() {
+            const modal = document.getElementById('historyModal');
+            if(modal.classList.contains('hidden')) {
+                const list = document.getElementById('historyList');
+                list.innerHTML = '';
+                const db = getDB();
+                if(db.length === 0) list.innerHTML = '<p class="text-xs text-center text-slate-400 mt-4">Nenhum registro encontrado.</p>';
+                
+                db.forEach(item => {
+                    list.innerHTML += `
+                        <div class="p-3 border-b hover:bg-slate-50 cursor-pointer flex justify-between items-center group" 
+                             onclick="window.location.hash='#view=${item.hash}'">
+                            <div>
+                                <p class="font-bold text-sm text-slate-700">${item.placa}</p>
+                                <p class="text-[10px] text-slate-400">${new Date(item.timestamp).toLocaleDateString()}</p>
+                            </div>
+                            <i class="fas fa-chevron-right text-xs text-slate-300 group-hover:text-prf-blue"></i>
+                        </div>
+                    `;
+                });
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        };
+
+        window.clearHistory = function() {
+            if(confirm("Tem certeza? Isso apagará todos os registros locais.")) {
+                localStorage.removeItem('padron360_db');
+                tempMemory = [];
+                toggleHistory();
+                showToast("Histórico limpo.", 'success');
+            }
+        };
+
+        window.togglePatioPanel = function() {
+            const pass = prompt("Senha do Operador:");
+            if(pass === "admin" || pass === "1234") {
+                document.getElementById('patioPanel').classList.remove('hidden');
+                document.getElementById('patioPanel').scrollIntoView({behavior: "smooth"});
+            } else {
+                showToast("Senha Incorreta", 'error');
+            }
+        };
+
+        window.updateStatus = function(type) {
+            const statusEl = document.getElementById('statusIndicator');
+            if(type === 'PATIO') {
+                statusEl.className = "flex items-center gap-3 mb-6 bg-orange-100 p-4 rounded-xl border border-orange-200 text-orange-900";
+                statusEl.innerHTML = `<i class="fas fa-warehouse text-2xl"></i><div><p class="text-[10px] font-bold uppercase opacity-70">Status Atual</p><p class="font-bold text-lg leading-tight">EM ESTOQUE (PÁTIO)</p></div>`;
+                showToast("Check-in realizado: Veículo no pátio.");
+            } else {
+                statusEl.className = "flex items-center gap-3 mb-6 bg-green-100 p-4 rounded-xl border border-green-200 text-green-900";
+                statusEl.innerHTML = `<i class="fas fa-check-double text-2xl"></i><div><p class="text-[10px] font-bold uppercase opacity-70">Status Atual</p><p class="font-bold text-lg leading-tight">LIBERADO / ENTREGUE</p></div>`;
+                showToast("Check-out realizado: Veículo entregue.");
+                document.getElementById('patioPanel').innerHTML = '<p class="text-center text-xs font-bold text-green-600">Processo Finalizado.</p>';
+            }
+        };
+
+        window.resetApp = function() {
+            window.location.hash = '';
+            window.location.reload();
+        };
+
+        // --- UTILS ---
+        function getDB() {
+            try { return JSON.parse(localStorage.getItem('padron360_db') || '[]'); } 
+            catch { return tempMemory; }
+        }
+
+        function saveRecord(r) {
+            try {
+                const db = getDB();
+                db.unshift(r);
+                if(db.length > 50) db.pop(); // Limite de 50 registros
+                localStorage.setItem('padron360_db', JSON.stringify(db));
+            } catch(e) {
+                tempMemory.unshift(r);
+                showToast("Modo Privado: Registro salvo temporariamente.", 'error');
+            }
+        }
+
+        function showToast(msg, type='normal') {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.className = type; // 'error' or 'success' or 'normal'
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        async function sha256Hex(str) {
+            const buf = new TextEncoder().encode(str);
+            const hash = await crypto.subtle.digest('SHA-256', buf);
+            return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,'0')).join('');
+        }
+
+        function fileToBase64(file) {
+            return new Promise((res, rej) => {
+                const r = new FileReader();
+                r.onload = () => res(r.result);
+                r.onerror = e => rej(e);
+                r.readAsDataURL(file);
+            });
+        }
+    </script>
+</body>
+</html>
